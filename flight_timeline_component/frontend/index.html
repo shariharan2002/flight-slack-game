@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+        "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+    }
+
+    #root {
+      width: 100%;
+      padding: 4px 2px 0;
+    }
+
+    .shell {
+      position: relative;
+      height: 270px;
+      border: 1px solid #dbe3ec;
+      border-radius: 18px;
+      background:
+        linear-gradient(to bottom, rgba(248,250,252,0.96), rgba(255,255,255,0.96));
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .axis-line {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 44px;
+      height: 2px;
+      background: #cbd5e1;
+    }
+
+    .tick {
+      position: absolute;
+      top: 36px;
+      width: 1px;
+      height: 18px;
+      background: #94a3b8;
+    }
+
+    .tick-label {
+      position: absolute;
+      top: 12px;
+      transform: translateX(-50%);
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .flight {
+      position: absolute;
+      top: 72px;
+      height: 78px;
+      min-width: 54px;
+      border-radius: 13px;
+      color: white;
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18);
+      border: 2px solid rgba(255,255,255,0.82);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      transition: box-shadow 120ms ease, transform 120ms ease, background 250ms ease;
+      touch-action: none;
+      z-index: 3;
+    }
+
+    .flight.draggable {
+      cursor: grab;
+    }
+
+    .flight.draggable:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(15, 23, 42, 0.22);
+    }
+
+    .flight.dragging {
+      cursor: grabbing;
+      transform: translateY(-3px) scale(1.015);
+      box-shadow: 0 15px 28px rgba(15, 23, 42, 0.28);
+      z-index: 9;
+    }
+
+    .flight.locked {
+      cursor: not-allowed;
+    }
+
+    .flight-name {
+      font-size: 18px;
+      line-height: 1;
+      font-weight: 850;
+      letter-spacing: -0.03em;
+    }
+
+    .flight-time {
+      font-size: 10.5px;
+      margin-top: 6px;
+      opacity: 0.95;
+      white-space: nowrap;
+    }
+
+    .flight-delay {
+      margin-top: 4px;
+      font-size: 10.5px;
+      font-weight: 750;
+      background: rgba(15, 23, 42, 0.22);
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .lock-badge {
+      position: absolute;
+      right: 6px;
+      top: 5px;
+      font-size: 10px;
+      opacity: 0.9;
+    }
+
+    .slack-line {
+      position: absolute;
+      top: 184px;
+      height: 3px;
+      background: #94a3b8;
+      border-radius: 999px;
+      z-index: 1;
+    }
+
+    .slack-line::before,
+    .slack-line::after {
+      content: "";
+      position: absolute;
+      top: -3px;
+      width: 1px;
+      height: 9px;
+      background: #94a3b8;
+    }
+
+    .slack-line::before {
+      left: 0;
+    }
+
+    .slack-line::after {
+      right: 0;
+    }
+
+    .slack-label {
+      position: absolute;
+      top: 194px;
+      transform: translateX(-50%);
+      color: #475569;
+      background: #f8fafc;
+      border: 1px solid #dbe3ec;
+      border-radius: 999px;
+      padding: 3px 7px;
+      font-size: 10.5px;
+      font-weight: 750;
+      white-space: nowrap;
+      z-index: 2;
+    }
+
+    .hint {
+      position: absolute;
+      left: 16px;
+      bottom: 12px;
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    .total-slack {
+      position: absolute;
+      right: 16px;
+      bottom: 11px;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 750;
+      background: #eef2ff;
+      border-radius: 999px;
+      padding: 4px 8px;
+    }
+
+    @media (max-width: 720px) {
+      .flight-name {
+        font-size: 15px;
+      }
+      .flight-time {
+        font-size: 9px;
+      }
+      .flight-delay {
+        font-size: 9px;
+      }
+      .hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script>
+    const Streamlit = {
+      setComponentReady: function () {
+        window.parent.postMessage(
+          {
+            isStreamlitMessage: true,
+            type: "streamlit:componentReady",
+            apiVersion: 1
+          },
+          "*"
+        );
+      },
+      setComponentValue: function (value) {
+        window.parent.postMessage(
+          {
+            isStreamlitMessage: true,
+            type: "streamlit:setComponentValue",
+            value: value
+          },
+          "*"
+        );
+      },
+      setFrameHeight: function (height) {
+        window.parent.postMessage(
+          {
+            isStreamlitMessage: true,
+            type: "streamlit:setFrameHeight",
+            height: height
+          },
+          "*"
+        );
+      }
+    };
+
+    let args = null;
+    let localPositions = {};
+    let activeDrag = null;
+    let shell = null;
+    let resizeObserver = null;
+
+    function parseClock(baseClock, offsetMinutes) {
+      const parts = baseClock.split(":").map(Number);
+      const total = parts[0] * 60 + parts[1] + Math.round(offsetMinutes);
+      const normalized = ((total % 1440) + 1440) % 1440;
+      const hh = String(Math.floor(normalized / 60)).padStart(2, "0");
+      const mm = String(normalized % 60).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+
+    function innerWidth() {
+      if (!shell) return 900;
+      return Math.max(shell.clientWidth - 32, 100);
+    }
+
+    function minuteToPx(minute) {
+      const span = args.max_time - args.min_time;
+      return 16 + ((minute - args.min_time) / span) * innerWidth();
+    }
+
+    function pxToMinute(px) {
+      const span = args.max_time - args.min_time;
+      return args.min_time + ((px - 16) / innerWidth()) * span;
+    }
+
+    function snap(value) {
+      return Math.round(value / args.step) * args.step;
+    }
+
+    function flightById(id) {
+      return args.flights.find(f => f.id === id);
+    }
+
+    function sortedFlights() {
+      return args.flights.slice().sort(
+        (a, b) => localPositions[a.id] - localPositions[b.id]
+      );
+    }
+
+    function dragBounds(id) {
+      const ordered = args.flights;
+      const index = ordered.findIndex(f => f.id === id);
+      const current = ordered[index];
+      let lower = args.min_time;
+      let upper = args.max_time - current.duration;
+
+      if (index > 0) {
+        const previous = ordered[index - 1];
+        lower = localPositions[previous.id] + previous.duration;
+      }
+      if (index < ordered.length - 1) {
+        const next = ordered[index + 1];
+        upper = localPositions[next.id] - current.duration;
+      }
+      return { lower, upper };
+    }
+
+    function clamp(value, lower, upper) {
+      return Math.max(lower, Math.min(value, upper));
+    }
+
+    function build() {
+      const root = document.getElementById("root");
+      root.innerHTML = "";
+
+      shell = document.createElement("div");
+      shell.className = "shell";
+      root.appendChild(shell);
+
+      const axisLine = document.createElement("div");
+      axisLine.className = "axis-line";
+      shell.appendChild(axisLine);
+
+      const tickStep = 60;
+      for (
+        let minute = args.min_time;
+        minute <= args.max_time;
+        minute += tickStep
+      ) {
+        const tick = document.createElement("div");
+        tick.className = "tick";
+        tick.dataset.minute = minute;
+        shell.appendChild(tick);
+
+        const label = document.createElement("div");
+        label.className = "tick-label";
+        label.dataset.minute = minute;
+        label.textContent = parseClock(args.base_clock, minute);
+        shell.appendChild(label);
+      }
+
+      args.flights.forEach((flight) => {
+        const block = document.createElement("div");
+        block.className =
+          "flight " + (flight.draggable ? "draggable" : "locked");
+        block.dataset.flightId = flight.id;
+        block.style.background = args.colors[flight.id] || "#64748b";
+
+        if (!flight.draggable) {
+          const lock = document.createElement("div");
+          lock.className = "lock-badge";
+          lock.textContent = "🔒";
+          block.appendChild(lock);
+        }
+
+        const name = document.createElement("div");
+        name.className = "flight-name";
+        name.textContent = flight.label;
+        block.appendChild(name);
+
+        const time = document.createElement("div");
+        time.className = "flight-time";
+        time.dataset.role = "time";
+        block.appendChild(time);
+
+        if (flight.delay !== null && flight.delay !== undefined) {
+          const delay = document.createElement("div");
+          delay.className = "flight-delay";
+          delay.textContent = `${flight.delay} min late`;
+          block.appendChild(delay);
+        }
+
+        if (flight.draggable) {
+          block.addEventListener("pointerdown", (event) => {
+            event.preventDefault();
+            const currentMinute = localPositions[flight.id];
+            activeDrag = {
+              id: flight.id,
+              pointerStartX: event.clientX,
+              minuteStart: currentMinute
+            };
+            block.classList.add("dragging");
+            block.setPointerCapture(event.pointerId);
+          });
+        }
+
+        shell.appendChild(block);
+      });
+
+      for (let i = 1; i < args.flights.length; i++) {
+        const line = document.createElement("div");
+        line.className = "slack-line";
+        line.dataset.slackIndex = i;
+        shell.appendChild(line);
+
+        const label = document.createElement("div");
+        label.className = "slack-label";
+        label.dataset.slackIndex = i;
+        shell.appendChild(label);
+      }
+
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = "↔ Drag F2–F5 to move slack between connections";
+      shell.appendChild(hint);
+
+      const totalSlack = document.createElement("div");
+      totalSlack.className = "total-slack";
+      totalSlack.dataset.role = "total-slack";
+      shell.appendChild(totalSlack);
+
+      paint();
+
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
+      resizeObserver = new ResizeObserver(() => paint());
+      resizeObserver.observe(shell);
+
+      Streamlit.setFrameHeight(282);
+    }
+
+    function paint() {
+      if (!shell || !args) return;
+
+      shell.querySelectorAll(".tick").forEach((tick) => {
+        const minute = Number(tick.dataset.minute);
+        tick.style.left = `${minuteToPx(minute)}px`;
+      });
+      shell.querySelectorAll(".tick-label").forEach((label) => {
+        const minute = Number(label.dataset.minute);
+        label.style.left = `${minuteToPx(minute)}px`;
+      });
+
+      args.flights.forEach((flight) => {
+        const block = shell.querySelector(
+          `.flight[data-flight-id="${flight.id}"]`
+        );
+        if (!block) return;
+
+        const start = localPositions[flight.id];
+        const left = minuteToPx(start);
+        const right = minuteToPx(start + flight.duration);
+        block.style.left = `${left}px`;
+        block.style.width = `${Math.max(right - left, 54)}px`;
+
+        const time = block.querySelector('[data-role="time"]');
+        if (time) {
+          time.textContent =
+            `${parseClock(args.base_clock, start)}–` +
+            `${parseClock(args.base_clock, start + flight.duration)}`;
+        }
+      });
+
+      let totalSlackValue = 0;
+      for (let i = 1; i < args.flights.length; i++) {
+        const previous = args.flights[i - 1];
+        const current = args.flights[i];
+        const previousEnd =
+          localPositions[previous.id] + previous.duration;
+        const currentStart = localPositions[current.id];
+        const slack = Math.max(0, currentStart - previousEnd);
+        totalSlackValue += slack;
+
+        const line = shell.querySelector(
+          `.slack-line[data-slack-index="${i}"]`
+        );
+        const label = shell.querySelector(
+          `.slack-label[data-slack-index="${i}"]`
+        );
+
+        const left = minuteToPx(previousEnd);
+        const right = minuteToPx(currentStart);
+        const width = Math.max(right - left, 1);
+
+        line.style.left = `${left}px`;
+        line.style.width = `${width}px`;
+        label.style.left = `${left + width / 2}px`;
+        label.textContent = `${slack} min`;
+      }
+
+      const totalSlack = shell.querySelector('[data-role="total-slack"]');
+      if (totalSlack) {
+        totalSlack.textContent = `Total slack: ${totalSlackValue} min`;
+      }
+    }
+
+    window.addEventListener("pointermove", (event) => {
+      if (!activeDrag || !args) return;
+
+      const deltaPx = event.clientX - activeDrag.pointerStartX;
+      const span = args.max_time - args.min_time;
+      const deltaMinutes = (deltaPx / innerWidth()) * span;
+      const bounds = dragBounds(activeDrag.id);
+      const newMinute = clamp(
+        snap(activeDrag.minuteStart + deltaMinutes),
+        bounds.lower,
+        bounds.upper
+      );
+
+      localPositions[activeDrag.id] = newMinute;
+      paint();
+    });
+
+    window.addEventListener("pointerup", () => {
+      if (!activeDrag) return;
+
+      const block = shell.querySelector(
+        `.flight[data-flight-id="${activeDrag.id}"]`
+      );
+      if (block) {
+        block.classList.remove("dragging");
+      }
+
+      activeDrag = null;
+      Streamlit.setComponentValue(localPositions);
+    });
+
+    window.addEventListener("message", (event) => {
+      if (!event.data || event.data.type !== "streamlit:render") {
+        return;
+      }
+
+      args = event.data.args;
+      localPositions = Object.assign({}, args.positions);
+      build();
+    });
+
+    Streamlit.setComponentReady();
+    Streamlit.setFrameHeight(282);
+  </script>
+</body>
+</html>
